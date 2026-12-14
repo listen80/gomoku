@@ -3,6 +3,7 @@
  * 流程：Title → 对局 → 结算（胜 / 负 / 平）→ 再来一局
  */
 import { LINES, PLAYER, AI, createBoard, checkWin, classifyMove, isForbiddenMove, aiMoveSearch } from './core.js';
+import { blip } from './sound.js';
 
 // ---------- 渲染常量 ----------
 var CELL = 44;
@@ -122,6 +123,7 @@ function place(x, y, side) {
   last = [x, y];
   moveCount++;
   history.push({ x: x, y: y, side: side });
+  blip('move');
   drawBoard();
 }
 
@@ -130,11 +132,12 @@ function afterMove(side) {
   if (line) {
     winLine = line;
     drawBoard();
+    blip(side === PLAYER ? 'win' : 'lose');
     return side === PLAYER ? endGame('win') : endGame('lose');
   }
   // 黑方长连（≥6）判负；普通禁手在落子前已拦截
   var shape = classifyMove(board, last[0], last[1], side);
-  if (side === PLAYER && shape.overline) return endGame('lose', 'overline');
+  if (side === PLAYER && shape.overline) { blip('lose'); return endGame('lose', 'overline'); }
   if (moveCount >= LINES * LINES) return endGame('draw');
   return null;
 }
@@ -142,7 +145,7 @@ function afterMove(side) {
 function playerMove(x, y) {
   if (phase !== 'play' || aiThinking) return;
   if (x < 0 || x >= LINES || y < 0 || y >= LINES || board[y][x] !== 0) return;
-  if (isForbiddenMove(board, x, y, PLAYER)) { setStatus('forbidden'); return; }
+  if (isForbiddenMove(board, x, y, PLAYER)) { blip('forbidden'); setStatus('forbidden'); return; }
 
   place(x, y, PLAYER);
   if (afterMove(PLAYER)) return;
@@ -220,6 +223,7 @@ function undo() {
 // 玩家认输
 function resign() {
   if (phase !== 'play' || aiThinking) return;
+  blip('lose');
   endGame('lose', 'resign');
 }
 

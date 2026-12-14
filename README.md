@@ -19,6 +19,7 @@ index.html          页面骨架：HUD（状态 / 重开 / 菜单）、棋盘画
 js/
   core.js           纯逻辑层（无 DOM，可在 Node 直接单测）：棋盘、五连判定、棋型打分、禁手判定、候选点生成、浅层 Minimax + Alpha-Beta 搜索
   gemoku.js         DOM / 视图层：Canvas 渲染、Pointer Events 输入、流程编排、悔棋 / 认输 / 棋谱导出
+  sound.js          提示音：WebAudio 振荡器合成落子 / 胜负 / 禁手短音，无外部素材，环境不支持静默降级
 ```
 
 ## 分层约定
@@ -85,6 +86,7 @@ js/
 
 - 输入统一走 Pointer Events，`touch-action: none` 阻止触摸滚动与双击缩放。
 - 画布内部固定 704px，CSS 按视口等比缩放；点击坐标经 `getBoundingClientRect` 换算，缩放后命中间距一致。
+- 提示音：落子一声、胜局上行三音、负局 / 禁手低沉短音；首次手势后懒初始化 AudioContext。
 
 ## 复核
 
@@ -94,4 +96,3 @@ js/
 ## 后续可继续优化（未实施）
 
 - 加深搜索（迭代加深 / 置换表）、棋型库与开局定式，提升中局应对；搜索层剔除黑方禁手候选；识别跳活三 / 断裂棋型。
-- 音效。
