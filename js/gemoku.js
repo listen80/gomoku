@@ -2,7 +2,7 @@
  * 五子棋 DOM / 视图层：渲染、输入、流程编排；纯逻辑见 core.js
  * 流程：Title → 对局 → 结算（胜 / 负 / 平）→ 再来一局
  */
-import { LINES, PLAYER, AI, createBoard, checkWin, aiMoveSearch } from './core.js';
+import { LINES, PLAYER, AI, createBoard, checkWin, classifyMove, isForbiddenMove, aiMoveSearch } from './core.js';
 
 // ---------- 渲染常量 ----------
 var CELL = 44;
@@ -132,6 +132,9 @@ function afterMove(side) {
     drawBoard();
     return side === PLAYER ? endGame('win') : endGame('lose');
   }
+  // 黑方长连（≥6）判负；普通禁手在落子前已拦截
+  var shape = classifyMove(board, last[0], last[1], side);
+  if (side === PLAYER && shape.overline) return endGame('lose', 'overline');
   if (moveCount >= LINES * LINES) return endGame('draw');
   return null;
 }
@@ -139,6 +142,7 @@ function afterMove(side) {
 function playerMove(x, y) {
   if (phase !== 'play' || aiThinking) return;
   if (x < 0 || x >= LINES || y < 0 || y >= LINES || board[y][x] !== 0) return;
+  if (isForbiddenMove(board, x, y, PLAYER)) { setStatus('forbidden'); return; }
 
   place(x, y, PLAYER);
   if (afterMove(PLAYER)) return;
@@ -166,6 +170,9 @@ function setStatus(kind) {
     statusEl.textContent = 'AI 思考中…';
   } else if (kind === 'play') {
     statusEl.textContent = '轮到你（黑）';
+  } else if (kind === 'forbidden') {
+    statusEl.classList.add('thinking');
+    statusEl.textContent = '禁手：黑方不能在此落子（三三 / 四四 / 长连）';
   } else if (kind === 'over') {
     statusEl.classList.add('over');
   } else {
@@ -190,7 +197,9 @@ function endGame(result, note) {
   var titles = { win: '你赢了！', lose: 'AI 获胜', draw: '平局' };
   var descs = {
     win: '五子连珠，漂亮的一局。',
-    lose: note === 'resign' ? '你认输了，下一局再扳回来。' : '棋差一着，再来一局扳回来。',
+    lose: note === 'resign' ? '你认输了，下一局再扳回来。'
+      : note === 'overline' ? '黑方长连六子及以上，按禁手判负。'
+      : '棋差一着，再来一局扳回来。',
     draw: '棋盘下满，不分胜负。'
   };
   endTitleEl.textContent = titles[result];

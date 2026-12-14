@@ -41,6 +41,43 @@ export function checkWin(board, x, y, side) {
   return null;
 }
 
+// ---------- 黑方禁手判定（连珠规则：长连 / 双四 / 双活三；五连胜不算禁手） ----------
+
+// 沿方向统计以 (x,y) 为中心的连续同色子数与开放端（调用前假设该格已落子）
+function runShape(board, x, y, side, dx, dy) {
+  var count = 1, open = 0;
+  var nx = x + dx, ny = y + dy;
+  while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx += dx; ny += dy; }
+  if (inBoard(nx, ny) && board[ny][nx] === 0) open++;
+  nx = x - dx; ny = y - dy;
+  while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx -= dx; ny -= dy; }
+  if (inBoard(nx, ny) && board[ny][nx] === 0) open++;
+  return { count: count, open: open };
+}
+
+// 落子后各方向棋型汇总：five=五连, overline=长连(≥6), fours=四的条数, openThrees=活三的条数
+export function classifyMove(board, x, y, side) {
+  var fours = 0, openThrees = 0, overline = false, five = false;
+  for (var d = 0; d < DIRS.length; d++) {
+    var s = runShape(board, x, y, side, DIRS[d][0], DIRS[d][1]);
+    if (s.count >= 6) overline = true;
+    else if (s.count === 5) five = true;
+    else if (s.count === 4 && s.open >= 1) fours++;
+    else if (s.count === 3 && s.open === 2) openThrees++;
+  }
+  return { five: five, overline: overline, fours: fours, openThrees: openThrees };
+}
+
+// 黑方禁手：长连（≥6）、双四、双活三；白方无禁手。临时落子试判后还原
+export function isForbiddenMove(board, x, y, side) {
+  if (side !== PLAYER) return false;
+  if (!inBoard(x, y) || board[y][x] !== 0) return true;
+  board[y][x] = side;
+  var shape = classifyMove(board, x, y, side);
+  board[y][x] = 0;
+  return shape.overline || shape.fours >= 2 || shape.openThrees >= 2;
+}
+
 function tableScore(count, open) {
   if (count >= 5) return 1000000;
   if (count === 4) return open === 2 ? 100000 : open === 1 ? 10000 : 1000;
