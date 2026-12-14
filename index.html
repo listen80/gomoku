@@ -132,9 +132,19 @@
       font-weight: bold;
     }
 
+    .overlay button.ghost {
+      background: transparent;
+      border-color: var(--sub);
+      color: var(--sub);
+      font-weight: normal;
+    }
+
+    .hud button { padding: 8px 10px; }
+
     @media (max-width: 480px) {
       .overlay h1 { font-size: 28px; }
-      .hud .status { font-size: 14px; }
+      .hud { flex-wrap: wrap; justify-content: center; gap: 6px; }
+      .hud .status { font-size: 14px; flex-basis: 100%; order: -1; }
     }
   </style>
 </head>
@@ -142,7 +152,9 @@
 <body>
   <div class="hud">
     <button id="restart" type="button" aria-label="重新开始">重开</button>
+    <button id="undo" type="button" aria-label="悔棋">悔棋</button>
     <span id="status" class="status" role="status">五子棋</span>
+    <button id="resign" type="button" aria-label="认输">认输</button>
     <button id="back-title" type="button" aria-label="返回标题">菜单</button>
   </div>
 
@@ -159,6 +171,7 @@
       <div id="end-title" class="result-title"></div>
       <p id="end-desc"></p>
       <button id="again" type="button">再来一局</button>
+      <button id="export" type="button" class="ghost">导出棋谱</button>
     </div>
   </div>
 

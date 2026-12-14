@@ -78,7 +78,7 @@ export function cellScore(board, x, y) {
   return offense + defense * 0.9 + centerBias;
 }
 
-// 选最佳空位；棋盘已满返回 null
+// 选最佳空位；棋盘已满返回 null（单层启发式兜底）
 export function aiMove(board) {
   var best = null, bestScore = -Infinity;
   for (var y = 0; y < LINES; y++) {
@@ -92,4 +92,93 @@ export function aiMove(board) {
     }
   }
   return best;
+}
+
+// ---------- 浅层搜索（Minimax + Alpha-Beta） ----------
+
+export const WIN_SCORE = 1000000000;
+
+// 邻域半径内是否已有棋子（剪枝候选点，避免全盘 225 点展开）
+function hasNeighbor(board, x, y, r) {
+  for (var dy = -r; dy <= r; dy++) {
+    for (var dx = -r; dx <= r; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      var nx = x + dx, ny = y + dy;
+      if (inBoard(nx, ny) && board[ny][nx] !== 0) return true;
+    }
+  }
+  return false;
+}
+
+// 候选空位：邻域 2 格内有子，按启发分降序取前 limit 个；空盘返回天元
+export function candidateCells(board, limit) {
+  var near = [];
+  for (var y = 0; y < LINES; y++) {
+    for (var x = 0; x < LINES; x++) {
+      if (board[y][x] !== 0) continue;
+      if (hasNeighbor(board, x, y, 2)) near.push([x, y]);
+    }
+  }
+  if (near.length === 0) return [[7, 7]];
+  near.sort(function (a, b) {
+    return cellScore(board, b[0], b[1]) - cellScore(board, a[0], a[1]);
+  });
+  return limit ? near.slice(0, limit) : near;
+}
+
+// 叶子估值：AI 棋型分 - 玩家棋型分（玩家侧按 0.9 权重）
+function evaluate(board) {
+  var cells = candidateCells(board, 12);
+  var score = 0;
+  for (var i = 0; i < cells.length; i++) {
+    var x = cells[i][0], y = cells[i][1];
+    score += pattern(board, x, y, AI) - pattern(board, x, y, PLAYER) * 0.9;
+  }
+  return score;
+}
+
+function search(board, depth, alpha, beta, turn) {
+  if (depth === 0) return evaluate(board);
+  var cells = candidateCells(board, 8);
+  if (turn === AI) {
+    var best = -Infinity;
+    for (var i = 0; i < cells.length; i++) {
+      var x = cells[i][0], y = cells[i][1];
+      board[y][x] = AI;
+      var v = checkWin(board, x, y, AI) ? WIN_SCORE : search(board, depth - 1, alpha, beta, PLAYER);
+      board[y][x] = 0;
+      if (v > best) best = v;
+      if (best > alpha) alpha = best;
+      if (beta <= alpha) break;
+    }
+    return best === -Infinity ? evaluate(board) : best;
+  }
+  var bestP = Infinity;
+  for (var j = 0; j < cells.length; j++) {
+    var px2 = cells[j][0], py2 = cells[j][1];
+    board[py2][px2] = PLAYER;
+    var vp = checkWin(board, px2, py2, PLAYER) ? -WIN_SCORE : search(board, depth - 1, alpha, beta, AI);
+    board[py2][px2] = 0;
+    if (vp < bestP) bestP = vp;
+    if (bestP < beta) beta = bestP;
+    if (beta <= alpha) break;
+  }
+  return bestP === Infinity ? evaluate(board) : bestP;
+}
+
+// AI 根节点搜索：depth=2 表示 AI 走一步 + 预判玩家一手；返回 [x,y]
+export function aiMoveSearch(board, depth) {
+  depth = depth || 2;
+  var cells = candidateCells(board, 8);
+  var best = null, bestV = -Infinity;
+  var alpha = -Infinity, beta = Infinity;
+  for (var i = 0; i < cells.length; i++) {
+    var x = cells[i][0], y = cells[i][1];
+    board[y][x] = AI;
+    var v = checkWin(board, x, y, AI) ? WIN_SCORE : search(board, depth - 1, alpha, beta, PLAYER);
+    board[y][x] = 0;
+    if (v > bestV) { bestV = v; best = [x, y]; }
+    if (v > alpha) alpha = v;
+  }
+  return best || aiMove(board);
 }

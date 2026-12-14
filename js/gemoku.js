@@ -2,7 +2,7 @@
  * 五子棋 DOM / 视图层：渲染、输入、流程编排；纯逻辑见 core.js
  * 流程：Title → 对局 → 结算（胜 / 负 / 平）→ 再来一局
  */
-import { LINES, PLAYER, AI, createBoard, checkWin, aiMove } from './core.js';
+import { LINES, PLAYER, AI, createBoard, checkWin, aiMoveSearch } from './core.js';
 
 // ---------- 渲染常量 ----------
 var CELL = 44;
@@ -31,6 +31,7 @@ var token = 0;                 // 代次令牌：重开后丢弃在途 AI 结果
 var last = null;
 var winLine = null;
 var moveCount = 0;
+var history = [];              // 棋谱：{ x, y, side } 按落子顺序
 
 // ---------- 几何 ----------
 function px(x) { return PAD + x * CELL; }
@@ -41,7 +42,18 @@ function resetBoard() {
   last = null;
   winLine = null;
   moveCount = 0;
+  history = [];
   aiThinking = false;
+}
+
+// 按棋谱重放重建局面（悔棋后调用）
+function rebuild() {
+  board = createBoard();
+  history.forEach(function (m) { board[m.y][m.x] = m.side; });
+  last = history.length ? [history[history.length - 1].x, history[history.length - 1].y] : null;
+  winLine = null;
+  moveCount = history.length;
+  drawBoard();
 }
 
 // ---------- 渲染 ----------
@@ -109,6 +121,7 @@ function place(x, y, side) {
   board[y][x] = side;
   last = [x, y];
   moveCount++;
+  history.push({ x: x, y: y, side: side });
   drawBoard();
 }
 
@@ -136,7 +149,7 @@ function playerMove(x, y) {
 
   setTimeout(function () {
     if (myToken !== token || phase !== 'play') return;
-    var mv = aiMove(board);
+    var mv = aiMoveSearch(board, 2);
     aiThinking = false;
     if (!mv) return endGame('draw');
     place(mv[0], mv[1], AI);
@@ -170,20 +183,57 @@ function startGame() {
   drawBoard();
 }
 
-function endGame(result) {
+function endGame(result, note) {
   phase = 'over';
   aiThinking = false;
   setStatus('over');
   var titles = { win: '你赢了！', lose: 'AI 获胜', draw: '平局' };
   var descs = {
     win: '五子连珠，漂亮的一局。',
-    lose: '棋差一着，再来一局扳回来。',
+    lose: note === 'resign' ? '你认输了，下一局再扳回来。' : '棋差一着，再来一局扳回来。',
     draw: '棋盘下满，不分胜负。'
   };
   endTitleEl.textContent = titles[result];
   endDescEl.textContent = descs[result];
   statusEl.textContent = titles[result];
   endEl.classList.remove('hidden');
+}
+
+// 悔棋：撤回一整回合（AI 应招 + 玩家落子）
+function undo() {
+  if (phase !== 'play' || aiThinking || history.length === 0) return;
+  if (history[history.length - 1].side === AI) history.pop();
+  if (history.length && history[history.length - 1].side === PLAYER) history.pop();
+  rebuild();
+  setStatus('play');
+}
+
+// 玩家认输
+function resign() {
+  if (phase !== 'play' || aiThinking) return;
+  endGame('lose', 'resign');
+}
+
+// 导出棋谱为 txt（列 A–O 跳过 I，行 1–15 自上而下）
+function exportRecord() {
+  if (history.length === 0) return;
+  var cols = 'ABCDEFGHJKLMNOP';
+  var lines = history.map(function (m, i) {
+    var col = cols[m.x];
+    var row = LINES - m.y;
+    var label = m.side === PLAYER ? '黑' : '白';
+    var prefix = m.side === PLAYER ? (Math.floor(i / 2) + 1) + '. 黑' : '   白';
+    return prefix + ' ' + col + row;
+  });
+  var text = '五子棋棋谱\n共 ' + history.length + ' 手\n\n' + lines.join('\n');
+  var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gomoku-record.txt';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
 }
 
 function backToTitle() {
@@ -216,6 +266,9 @@ document.getElementById('start').addEventListener('click', startGame);
 document.getElementById('again').addEventListener('click', startGame);
 document.getElementById('restart').addEventListener('click', startGame);
 document.getElementById('back-title').addEventListener('click', backToTitle);
+document.getElementById('undo').addEventListener('click', undo);
+document.getElementById('resign').addEventListener('click', resign);
+document.getElementById('export').addEventListener('click', exportRecord);
 
 resetBoard();
 drawBoard();
