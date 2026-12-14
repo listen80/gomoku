@@ -43,8 +43,22 @@ export function checkWin(board, x, y, side) {
 
 // ---------- 黑方禁手判定（连珠规则：长连 / 双四 / 双活三；五连胜不算禁手） ----------
 
-// 沿方向统计以 (x,y) 为中心的连续同色子数与开放端（调用前假设该格已落子）
-function runShape(board, x, y, side, dx, dy) {
+// 沿方向取中心 ±3 格的状态：1 己子 / 0 空 / -1 阻挡（对方子或出界）
+function windowStates(board, x, y, side, dx, dy) {
+  var R = 3, st = [];
+  for (var i = -R; i <= R; i++) {
+    var nx = x + dx * i, ny = y + dy * i;
+    if (!inBoard(nx, ny)) st.push(-1);
+    else if (board[ny][nx] === side) st.push(1);
+    else if (board[ny][nx] === 0) st.push(0);
+    else st.push(-1);
+  }
+  return st;
+}
+
+// 沿方向分析以 (x,y) 为中心（该格已落己子）的棋型：
+// count 连续己子数、open 开放端数、jump 是否跳活三（XX_X / X_XX，内部一格间隙且两端开放）
+function analyzeLine(board, x, y, side, dx, dy) {
   var count = 1, open = 0;
   var nx = x + dx, ny = y + dy;
   while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx += dx; ny += dy; }
@@ -52,18 +66,31 @@ function runShape(board, x, y, side, dx, dy) {
   nx = x - dx; ny = y - dy;
   while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx -= dx; ny -= dy; }
   if (inBoard(nx, ny) && board[ny][nx] === 0) open++;
-  return { count: count, open: open };
+
+  var st = windowStates(board, x, y, side, dx, dy);
+  var jump = false;
+  for (var s = 0; s <= 2; s++) {
+    var win = st.slice(s, s + 4);
+    var ones = win.filter(function (v) { return v === 1; }).length;
+    if (ones !== 3) continue;
+    var gap = win.indexOf(0);
+    if (gap === 0 || gap === 3) continue; // 间隙必须在内部，否则只是边端散子
+    var before = s - 1 >= 0 ? st[s - 1] : -1;
+    var after = s + 4 < st.length ? st[s + 4] : -1;
+    if (before === 0 && after === 0) jump = true;
+  }
+  return { count: count, open: open, jump: jump };
 }
 
-// 落子后各方向棋型汇总：five=五连, overline=长连(≥6), fours=四的条数, openThrees=活三的条数
+// 落子后各方向棋型汇总：five=五连, overline=长连(≥6), fours=四的条数, openThrees=活三(含跳活三)条数
 export function classifyMove(board, x, y, side) {
   var fours = 0, openThrees = 0, overline = false, five = false;
   for (var d = 0; d < DIRS.length; d++) {
-    var s = runShape(board, x, y, side, DIRS[d][0], DIRS[d][1]);
+    var s = analyzeLine(board, x, y, side, DIRS[d][0], DIRS[d][1]);
     if (s.count >= 6) overline = true;
     else if (s.count === 5) five = true;
     else if (s.count === 4 && s.open >= 1) fours++;
-    else if (s.count === 3 && s.open === 2) openThrees++;
+    else if ((s.count === 3 && s.open === 2) || s.jump) openThrees++;
   }
   return { five: five, overline: overline, fours: fours, openThrees: openThrees };
 }
@@ -86,24 +113,18 @@ function tableScore(count, open) {
   return open === 2 ? 30 : 4;
 }
 
-// 统计过中心、候选落子为 side 的最佳连子型（连子数 + 两端开放度）
+// 统计过中心、候选落子为 side 的最佳连子型（连子数 + 两端开放度，含跳活三）
 export function pattern(board, x, y, side) {
+  if (board[y][x] !== 0) return 0;
+  board[y][x] = side;
   var best = 0;
   for (var d = 0; d < DIRS.length; d++) {
-    var dx = DIRS[d][0], dy = DIRS[d][1];
-    var count = 1;
-    var open = 0;
-
-    var nx = x + dx, ny = y + dy;
-    while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx += dx; ny += dy; }
-    if (inBoard(nx, ny) && board[ny][nx] === 0) open++;
-
-    nx = x - dx; ny = y - dy;
-    while (inBoard(nx, ny) && board[ny][nx] === side) { count++; nx -= dx; ny -= dy; }
-    if (inBoard(nx, ny) && board[ny][nx] === 0) open++;
-
-    best = Math.max(best, tableScore(count, open));
+    var s = analyzeLine(board, x, y, side, DIRS[d][0], DIRS[d][1]);
+    var sc = tableScore(s.count, s.open);
+    if (s.jump) sc = Math.max(sc, 7000);
+    best = Math.max(best, sc);
   }
+  board[y][x] = 0;
   return best;
 }
 
