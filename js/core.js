@@ -193,6 +193,8 @@ function search(board, depth, alpha, beta, turn) {
   var bestP = Infinity;
   for (var j = 0; j < cells.length; j++) {
     var px2 = cells[j][0], py2 = cells[j][1];
+    // 模拟黑方应手时剔除禁手点，与规则层判定一致
+    if (isForbiddenMove(board, px2, py2, PLAYER)) continue;
     board[py2][px2] = PLAYER;
     var vp = checkWin(board, px2, py2, PLAYER) ? -WIN_SCORE : search(board, depth - 1, alpha, beta, AI);
     board[py2][px2] = 0;
